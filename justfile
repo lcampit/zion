@@ -91,3 +91,7 @@ bootstrap:
   kubectl apply --server-side --force-conflicts -k kubernetes/infrastructure/argocd
   kubectl -n argocd rollout status deploy/argocd-server --timeout=300s 
   kubectl apply -f kubernetes/root.yaml
+
+# enable the repository git hooks; run once per clone
+setup:
+  git config core.hooksPath .githooks
