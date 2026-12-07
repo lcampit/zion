@@ -4,9 +4,9 @@
 set -euo pipefail
 
 # Applications that cannot run in kind. Everything else is synced, so new ones are covered by default.
-SKIP="root argocd longhorn" # root: not needed; argocd: installed below; longhorn: needs iSCSI and a real disk
+SKIP="argocd longhorn" # argocd: installed below; longhorn: needs iSCSI and a real disk
 NAME=zion-preview
-DEADLINE=600 # seconds for every Application to become Synced and Healthy
+DEADLINE=${PREVIEW_DEADLINE:-600} # seconds for every Application to become Synced and Healthy
 
 sha=$(git rev-parse HEAD)
 remote_refs=$(git ls-remote origin)
