@@ -124,3 +124,23 @@ secrets:
 
 # fast checks, no cluster and no Docker
 validate: check lint apps talos secrets
+
+# --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
+
+# needs Docker; Argo CD clones the branch from GitHub, so push it first. Output in .render/output
+render base="origin/main":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  branch="${TARGET_BRANCH:-$(git branch --show-current)}"
+  test -n "$branch" || { echo "detached HEAD: set TARGET_BRANCH"; exit 1; }
+  test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$(git rev-parse HEAD)" \
+    || { echo "push $branch first: Argo CD renders what is on GitHub"; exit 1; }
+  rm -rf .render && mkdir -p .render/base-branch .render/target-branch
+  git archive {{base}} | tar -x -C .render/base-branch
+  git archive HEAD | tar -x -C .render/target-branch
+  cd .render
+  run() { argocd-diff-preview --repo lcampit/zion --target-branch "$branch" \
+    --kind-options "--image $KIND_NODE_IMAGE" --timeout 120 \
+    --output-app-manifests --include-helm-hooks; }
+  # the cluster can flake (image pull, slow runner): one retry, never more
+  run || { echo "render failed, retrying once"; run; }
