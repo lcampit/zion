@@ -1,0 +1,14 @@
+extends: default
+ignore: |
+  talos/_out/
+rules:
+  line-length: disable
+  document-start: disable
+  truthy:
+    check-keys: false
+    allowed-values: ["true", "false", "off"] # Talos: `auto: off` is a string
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  indentation:
+    indent-sequences: consistent

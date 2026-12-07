@@ -23,7 +23,11 @@ build: check
   k8s_ver=$(yq .kubernetesVersion {{cfg}})
   mkdir -p {{out}} && rm -f {{out}}/*.yaml {{out}}/talosconfig
   secrets=$(mktemp) && trap 'shred -u "$secrets"' EXIT 
-  sops decrypt talos/secrets.sops.yaml > "$secrets"
+  if [ -n "${THROWAWAY_SECRETS:-}" ]; then
+    talosctl gen secrets --force -o "$secrets"
+  else
+    sops decrypt talos/secrets.sops.yaml > "$secrets"
+  fi
   args=()
   for f in talos/all/*.yaml; do args+=(--config-patch "@$f"); done 
   for f in talos/local/*.yaml; do args+=(--config-patch "@$f"); done 
@@ -95,3 +99,28 @@ bootstrap:
 # enable the repository git hooks; run once per clone
 setup:
   git config core.hooksPath .githooks
+
+# --- validation: the same checks run locally and in CI ---
+
+k8s_ver := `yq .kubernetesVersion talos/cluster.yaml`
+# datreeio/CRDs-catalog pinned by commit: the catalog has no usable tags
+crds := "https://raw.githubusercontent.com/datreeio/CRDs-catalog/b47880ea17febcd167ee477066b2dee882a5c37a/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+
+# yamllint over the whole repository
+lint:
+  yamllint -c .yamllint.yaml .
+
+# schema of the Argo CD Applications against the cluster's Kubernetes version
+apps:
+  kubeconform -strict -summary -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" kubernetes/root.yaml kubernetes/applications/
+
+# talos configs must render and validate, with throwaway secrets
+talos:
+  THROWAWAY_SECRETS=1 just build
+
+# no secrets anywhere in the git history
+secrets:
+  gitleaks git --redact --no-banner
+
+# fast checks, no cluster and no Docker
+validate: check lint apps talos secrets
