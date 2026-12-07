@@ -12,3 +12,5 @@ keys.txt
 talos/_out
 talos/secrets*.yaml
 talos/local
+
+mise.local.toml
