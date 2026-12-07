@@ -44,3 +44,14 @@ accidents.
 - **Context:** since Talos 1.14, extensions belong to the install image.
 - **Decision:** keep the recipe in `talos/schematic.yaml` and derive the installer image with `just schematic`.
 - **Consequences:** depends on the Image Factory service; the schematic file allows rebuilding the image elsewhere.
+
+## 7. CI renders with Argo CD instead of re-implementing it (2026-12)
+
+- **Context:** `main` is deployed as soon as it is merged. A home-made render of Helm and Kustomize drifts from what Argo CD
+does, and a check that is green when production would fail is worse than none.
+- **Decision:** `argocd-diff-preview` renders the changed Applications with Argo CD in a throwaway kind cluster; the same
+output feeds schema validation and the image allowlist. A second, advisory job syncs the Applications for real. Everything
+is a `just` recipe, so the workflow only calls `just ci`; tools are pinned in `mise.toml`.
+- **Consequences:** the required check depends on Docker and on a pre-1.0 tool (pinned, one retry). Static cross-reference
+checks were not written: the preview covers them. The preview becomes required only once it has proven stable.
+
