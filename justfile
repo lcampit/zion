@@ -176,3 +176,7 @@ images:
 
 # everything the pull request gate runs
 ci: validate render render-schema images
+
+# sync the Applications in a throwaway kind cluster and wait for Healthy (advisory); needs Docker and a pushed commit
+preview:
+  ci/preview.sh
