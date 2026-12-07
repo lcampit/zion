@@ -122,8 +122,16 @@ talos:
 secrets:
   gitleaks git --redact --no-banner
 
+# GitHub workflows
+workflows:
+  actionlint
+
+# shell scripts and hooks
+shell:
+  shellcheck ci/*.sh .githooks/pre-commit
+
 # fast checks, no cluster and no Docker
-validate: check lint apps talos secrets
+validate: check lint apps talos secrets workflows shell
 
 # --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
 
