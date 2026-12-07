@@ -9,7 +9,8 @@ NAME=zion-preview
 DEADLINE=600 # seconds for every Application to become Synced and Healthy
 
 sha=$(git rev-parse HEAD)
-git ls-remote origin | grep -q "^$sha" || { echo "push $sha first: Argo CD reads it from GitHub"; exit 1; }
+remote_refs=$(git ls-remote origin)
+[[ "$remote_refs" == *"$sha"* ]] || { echo "push $sha first: Argo CD reads it from GitHub"; exit 1; }
 
 # mise points KUBECONFIG at the real cluster: kind would write into it. Use a throwaway file.
 KUBECONFIG=$(mktemp)
