@@ -144,3 +144,35 @@ render base="origin/main":
     --output-app-manifests --include-helm-hooks; }
   # the cluster can flake (image pull, slow runner): one retry, never more
   run || { echo "render failed, retrying once"; run; }
+
+# rendered manifests must be valid for the cluster's Kubernetes version (CRDs without a schema are skipped)
+render-schema:
+  kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" .render/output/target/
+
+# every image in the rendered manifests must come from ci/allowed-images.txt
+images:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  shopt -s nullglob
+  files=(.render/output/target/*.yaml)
+  # `image:` fields plus any registry/repo:tag string (Longhorn passes its sidecars as arguments)
+  refs=$( { yq eval-all -N '.. | select(tag == "!!map" and has("image") and (.image | tag == "!!str")) | .image' "${files[@]}"
+            grep -hoE '[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+' "${files[@]}" || true; } | sort -u)
+  test -n "$refs" || { echo "no images found in .render/output/target: did 'just render' run?"; exit 1; }
+  bad=0
+  while read -r ref; do
+    case "$ref" in
+      */*) first=${ref%%/*}; case "$first" in *.*|*:*|localhost) full=$ref;; *) full=docker.io/$ref;; esac;;
+      *) full=docker.io/library/$ref;;
+    esac
+    ok=0
+    while read -r p; do
+      case "$p" in ''|'#'*) continue;; esac
+      [[ "$full" == "$p" || "$full" == "$p"/* ]] && ok=1
+    done < ci/allowed-images.txt
+    (( ok )) || { echo "image not allowed: $ref"; bad=1; }
+  done <<< "$refs"
+  exit $bad
+
+# everything the pull request gate runs
+ci: validate render render-schema images

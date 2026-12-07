@@ -1,0 +1,8 @@
+# registry/namespace prefixes images may come from; one per line.
+# Adding an application with a new image source means adding its line here, on purpose.
+quay.io/argoproj
+ghcr.io/dexidp
+ghcr.io/karakeep-app
+public.ecr.aws/docker/library
+docker.io/longhornio
+docker.io/getmeili
