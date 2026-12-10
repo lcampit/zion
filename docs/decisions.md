@@ -55,3 +55,12 @@ is a `just` recipe, so the workflow only calls `just ci`; tools are pinned in `m
 - **Consequences:** the required check depends on Docker and on a pre-1.0 tool (pinned, one retry). Static cross-reference
 checks were not written: the preview covers them. The preview becomes required only once it has proven stable.
 
+## 8. Renovate, with the pairings checked by the CI (2026-12)
+
+- **Context:** Argo CD, Talos and Kubernetes versions appear in several files that Renovate updates in separate pull
+requests; a half-applied update (a `talosctl` that is not the cluster's Talos) is wrong while looking fine.
+- **Decision:** Renovate as the hosted GitHub App, no automerge, groups for Talos, Kubernetes and CI tooling. `just check`
+fails when a pairing breaks, and the Argo CD chart used by the preview is derived from the installed Argo CD instead of pinned.
+- **Consequences:** an update that needs two files is fixed by hand in the same pull request, with the CI saying what is
+wrong. Renovate itself runs from a pinned container image, not from npm: mise refused the npm install on a supply-chain trust check.
+
