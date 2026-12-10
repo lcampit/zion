@@ -1,7 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 cfg := "talos/cluster.yaml"
-out := "talos/_out"
+out := env("TALOS_OUT", "talos/_out")
+cp_ip := `yq '[.nodes[] | select(.role == "controlplane")] | .[0].ip' talos/cluster.yaml`
 
 default:
   @just --list
@@ -65,7 +66,7 @@ diff node: build
     talosctl apply-config --dry-run -n "$ip" -e "$ip" -f {{out}}/{{node}}.yaml
 
 # apply to nodes, one node at a time 
-apply node mode="no-reboot": build 
+apply node mode="no-reboot": _guard build
   @ip=$(yq '.nodes[] | select(.name == "{{node}}") | .ip ' {{cfg}}); \
     test -n "$ip" -a "$ip" != null || { echo "unknown node encountered: {{node}}"; exit 1; }; \
     talosctl apply-config --mode {{mode}} -n "$ip" -e "$ip" -f {{out}}/{{node}}.yaml
@@ -84,7 +85,7 @@ schematic:
       echo "$image"
 
 # upgrade a single node to the schematicID + talos version image 
-upgrade node: build 
+upgrade node: _guard build
   ip=$(yq '.nodes[] | select(.name == "{{node}}") | .ip' {{cfg}}); \
     test -n "$ip" -a "$ip" != null || { echo "unknwon node: {{node}}"; exit 1; }; \
     image=$(yq 'select(.kind == "UnattendedInstallConfig") | .installer.image' {{out}}/{{node}}.yaml); \
@@ -107,17 +108,21 @@ k8s_ver := `yq .kubernetesVersion talos/cluster.yaml`
 # datreeio/CRDs-catalog pinned by commit: the catalog has no usable tags
 crds := "https://raw.githubusercontent.com/datreeio/CRDs-catalog/b47880ea17febcd167ee477066b2dee882a5c37a/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
-# yamllint over the whole repository
+kc := 'kubeconform -strict -summary -kubernetes-version ' + k8s_ver + ' -schema-location default -schema-location "' + crds + '"'
+
+# yamllint, actionlint (workflows) and shellcheck (scripts and hooks)
 lint:
   yamllint -c .yamllint.yaml .
+  actionlint
+  shellcheck ci/*.sh .githooks/pre-commit
 
 # schema of the Argo CD Applications against the cluster's Kubernetes version
 apps:
-  kubeconform -strict -summary -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" kubernetes/root.yaml kubernetes/applications/
+  {{kc}} kubernetes/root.yaml kubernetes/applications/
 
-# talos configs must render and validate, with throwaway secrets
+# talos configs must render and validate, with throwaway secrets (written outside talos/_out: your talosconfig stays)
 talos:
-  THROWAWAY_SECRETS=1 just build
+  TALOS_OUT=.render/talos THROWAWAY_SECRETS=1 just build
 
 # no secrets anywhere in the git history
 secrets:
@@ -138,20 +143,12 @@ _versions:
   [[ "$(minor "${KIND_NODE_IMAGE#*:}")" == "$(minor "$k8s")" ]] || bad "KIND_NODE_IMAGE is not on the minor of Kubernetes $k8s"
   exit $fail
 
-# GitHub workflows
-workflows:
-  actionlint
-
-# shell scripts and hooks
-shell:
-  shellcheck ci/*.sh .githooks/pre-commit
-
 # fast checks, no cluster and no Docker
-validate: check lint apps talos secrets workflows shell
+validate: check lint apps talos secrets
 
 # --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
 
-# needs Docker; Argo CD clones the branch from GitHub, so push it first. Output in .render/output
+# render the changed Applications with Argo CD, then validate the output (schema, image sources); needs Docker and the branch pushed. Output in .render/output
 render base="origin/main":
   #!/usr/bin/env bash
   set -euo pipefail
@@ -173,13 +170,13 @@ render base="origin/main":
     --output-app-manifests --include-helm-hooks; }
   # the cluster can flake (image pull, slow runner): one retry, never more
   run || { echo "render failed, retrying once"; run; }
-
-# rendered manifests must be valid for the cluster's Kubernetes version (CRDs without a schema are skipped)
-render-schema:
-  kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" .render/output/target/
+  cd ..
+  # the rendered manifests must be valid for the cluster's Kubernetes version (CRDs without a schema are skipped)
+  {{kc}} -ignore-missing-schemas .render/output/target/
+  just _images
 
 # every image in the rendered manifests must come from ci/allowed-images.txt
-images:
+_images:
   #!/usr/bin/env bash
   set -euo pipefail
   shopt -s nullglob
@@ -204,8 +201,45 @@ images:
   exit $bad
 
 # everything the pull request gate runs
-ci: validate render render-schema images
+ci: validate render installer
 
 # sync the Applications in a throwaway kind cluster and wait for Healthy (advisory); needs Docker and a pushed commit
 preview:
   ci/preview.sh
+
+# --- upgrades: merging a Talos or Kubernetes bump changes the repository, not the cluster (docs/upgrades.md) ---
+
+# refuse to touch the cluster from anything but a clean, up to date main; FORCE=1 overrides
+_guard:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  [[ -z "${FORCE:-}" ]] || { echo "guard skipped (FORCE)"; exit 0; }
+  [[ "$(git branch --show-current)" == main ]] || { echo "not on main (FORCE=1 to override)"; exit 1; }
+  [[ -z "$(git status --porcelain)" ]] || { echo "the working tree is not clean (FORCE=1 to override)"; exit 1; }
+  git fetch -q origin main
+  [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main is behind origin/main: git pull (FORCE=1 to override)"; exit 1; }
+
+# the installer image of talosVersion must exist on the Image Factory, or an upgrade fails halfway
+installer:
+  docker manifest inspect "$(yq .installer.image talos/all/installer.yaml)" > /dev/null
+
+# versions running in the cluster against this repository (first control plane node)
+drift:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  want_talos=$(yq .talosVersion {{cfg}}); want_k8s=$(yq .kubernetesVersion {{cfg}})
+  live_talos=$(talosctl version -n {{cp_ip}} -e {{cp_ip}} | awk '/^Server:/ {s=1} s && /Tag:/ {print $2; exit}')
+  live_k8s=$(kubectl version -o json | yq -p json -oy '.serverVersion.gitVersion' | sed 's/^v//')
+  printf '%-11s repository %-10s cluster %s\n' talos "$want_talos" "$live_talos" kubernetes "$want_k8s" "$live_k8s"
+  [[ "$want_talos" == "$live_talos" && "$want_k8s" == "$live_k8s" ]] || { echo "the cluster is not at the versions of the repository: docs/upgrades.md"; exit 1; }
+
+# plan (default) or apply the Kubernetes upgrade to kubernetesVersion; upgrade Talos first (docs/upgrades.md)
+upgrade-k8s mode="plan":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  case "{{mode}}" in
+    plan) flag=--dry-run ;;
+    apply) just _guard; flag= ;;
+    *) echo "mode is plan or apply"; exit 1 ;;
+  esac
+  talosctl upgrade-k8s ${flag:+$flag} --to "$(yq .kubernetesVersion {{cfg}})" -n {{cp_ip}} -e {{cp_ip}}

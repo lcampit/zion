@@ -85,7 +85,10 @@
         "siderolabs/talos",
         "talosctl"
       ],
-      "groupName": "talos"
+      "groupName": "talos",
+      "prBodyNotes": [
+        "### After merging: the node is not updated\nMerging changes the repository, not the cluster. From a clean, up to date `main` on the operating machine: `just diff <node>`, `just upgrade <node>` (reboots the node, every workload is down for a few minutes), `just health`, `just drift`. Runbook: [`docs/upgrades.md`](https://github.com/lcampit/zion/blob/main/docs/upgrades.md)."
+      ]
     },
     {
       "description": "the Kubernetes of the cluster and kubectl move together",
@@ -93,7 +96,10 @@
         "kubernetes/kubernetes",
         "kubectl"
       ],
-      "groupName": "kubernetes"
+      "groupName": "kubernetes",
+      "prBodyNotes": [
+        "### After merging: the cluster is not updated\nUpgrade Talos first (see the Talos pull request), then `just upgrade-k8s` (shows the plan), `just upgrade-k8s apply`, `just drift`. The Kubernetes minor must be supported by the Talos version: the CI does not check it. Runbook: [`docs/upgrades.md`](https://github.com/lcampit/zion/blob/main/docs/upgrades.md)."
+      ]
     },
     {
       "description": "CI tooling in one pull request",
@@ -101,11 +107,11 @@
         "github-actions",
         "mise"
       ],
-      "excludeDepNames": [
-        "talosctl",
-        "kubectl"
-      ],
-      "groupName": "ci tooling"
+      "groupName": "ci tooling",
+      "matchDepNames": [
+        "!talosctl",
+        "!kubectl"
+      ]
     },
     {
       "description": "the runner image changes only on purpose",
@@ -116,6 +122,17 @@
         "github-actions"
       ],
       "enabled": false
+    },
+    {
+      "description": "these are deployed by Argo CD as soon as they are merged",
+      "matchManagers": [
+        "argocd",
+        "kubernetes",
+        "kustomize"
+      ],
+      "prBodyNotes": [
+        "### Merging deploys\nArgo CD syncs `main` with prune and self-heal. Read the rendered diff in the comment of this pull request and the result of the `preview` job before merging."
+      ]
     }
   ]
 }
