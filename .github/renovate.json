@@ -1,0 +1,121 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "timezone": "Europe/Rome",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "argocd": {
+    "managerFilePatterns": [
+      "/^kubernetes/applications/.+\\.ya?ml$/"
+    ]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^kubernetes/workloads/.+\\.ya?ml$/"
+    ]
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Talos version of the cluster",
+      "managerFilePatterns": [
+        "/^talos/cluster\\.yaml$/"
+      ],
+      "matchStrings": [
+        "talosVersion: (?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "siderolabs/talos",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "Talos version in the installer image tag (the schematic id does not depend on the version)",
+      "managerFilePatterns": [
+        "/^talos/all/installer\\.yaml$/"
+      ],
+      "matchStrings": [
+        "metal-installer/[0-9a-f]+:(?<currentValue>v\\S+)"
+      ],
+      "depNameTemplate": "siderolabs/talos",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": "Kubernetes version of the cluster",
+      "managerFilePatterns": [
+        "/^talos/cluster\\.yaml$/"
+      ],
+      "matchStrings": [
+        "kubernetesVersion: (?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "kubernetes/kubernetes",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "container images pinned in mise.toml [env] (preview cluster, Renovate)",
+      "managerFilePatterns": [
+        "/^mise\\.toml$/"
+      ],
+      "matchStrings": [
+        "KIND_NODE_IMAGE = \"(?<depName>[^:\"]+):(?<currentValue>v[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]+)\"",
+        "RENOVATE_IMAGE = \"(?<depName>[^:\"]+):(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "karakeep-chrome only publishes `release`: pin it by digest",
+      "matchPackageNames": [
+        "ghcr.io/karakeep-app/karakeep-chrome"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Talos, its installer image and talosctl move together",
+      "matchDepNames": [
+        "siderolabs/talos",
+        "talosctl"
+      ],
+      "groupName": "talos"
+    },
+    {
+      "description": "the Kubernetes of the cluster and kubectl move together",
+      "matchDepNames": [
+        "kubernetes/kubernetes",
+        "kubectl"
+      ],
+      "groupName": "kubernetes"
+    },
+    {
+      "description": "CI tooling in one pull request",
+      "matchManagers": [
+        "github-actions",
+        "mise"
+      ],
+      "excludeDepNames": [
+        "talosctl",
+        "kubectl"
+      ],
+      "groupName": "ci tooling"
+    },
+    {
+      "description": "the runner image changes only on purpose",
+      "matchDepNames": [
+        "ubuntu"
+      ],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "enabled": false
+    }
+  ]
+}

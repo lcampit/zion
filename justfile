@@ -122,6 +122,25 @@ talos:
 secrets:
   gitleaks git --redact --no-banner
 
+# versions that Renovate bumps separately must stay coherent
+versions:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  talos=$(yq .talosVersion {{cfg}}); k8s=$(yq .kubernetesVersion {{cfg}})
+  fail=0; bad() { echo "$1"; fail=1; }
+  [[ "v$(yq -p toml -oy .tools.talosctl mise.toml)" == "$talos" ]] || bad "talosctl in mise.toml is not talosVersion $talos"
+  [[ "$(grep -oE 'metal-installer/[0-9a-f]+:v[0-9.]+' talos/all/installer.yaml | sed 's/.*://')" == "$talos" ]] \
+    || bad "the installer image in talos/all/installer.yaml is not talosVersion $talos (run just schematic)"
+  minor() { cut -d. -f2 <<< "${1#v}"; }
+  kubectl=$(yq -p toml -oy .tools.kubectl mise.toml)
+  d=$(( $(minor "$kubectl") - $(minor "$k8s") )); (( d >= -1 && d <= 1 )) || bad "kubectl $kubectl is more than one minor away from Kubernetes $k8s"
+  [[ "$(minor "${KIND_NODE_IMAGE#*:}")" == "$(minor "$k8s")" ]] || bad "KIND_NODE_IMAGE is not on the minor of Kubernetes $k8s"
+  exit $fail
+
+# structure of the Renovate configuration (what it finds is checked by a dry run, see docs/ci.md)
+renovate:
+  check-jsonschema --builtin-schema vendor.renovate .github/renovate.json
+
 # GitHub workflows
 workflows:
   actionlint
@@ -131,7 +150,7 @@ shell:
   shellcheck ci/*.sh .githooks/pre-commit
 
 # fast checks, no cluster and no Docker
-validate: check lint apps talos secrets workflows shell
+validate: check versions renovate lint apps talos secrets workflows shell
 
 # --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
 
@@ -146,6 +165,11 @@ render base="origin/main":
   rm -rf .render && mkdir -p .render/base-branch .render/target-branch
   git archive {{base}} | tar -x -C .render/base-branch
   git archive HEAD | tar -x -C .render/target-branch
+  # Argo CD renders with the chart whose appVersion is the Argo CD installed in the cluster
+  argo=$(yq '.resources[] | select(test("argo-cd//")) | sub(".*ref=", "")' kubernetes/infrastructure/argocd/kustomization.yaml)
+  ARGOCD_CHART_VERSION=$(curl -fsS https://argoproj.github.io/argo-helm/index.yaml | argo=$argo yq '[.entries.argo-cd[] | select(.appVersion == strenv(argo))][0].version')
+  test -n "$ARGOCD_CHART_VERSION" -a "$ARGOCD_CHART_VERSION" != null || { echo "no argo-cd chart for Argo CD $argo yet"; exit 1; }
+  export ARGOCD_CHART_VERSION
   cd .render
   run() { argocd-diff-preview --repo lcampit/zion --target-branch "$branch" \
     --kind-options "--image $KIND_NODE_IMAGE" --timeout 120 \

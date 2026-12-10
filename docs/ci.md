@@ -16,6 +16,8 @@ it fails, which is how upstream drift (a chart or image that disappeared) shows 
 | Recipe | Guarantees |
 | --- | --- |
 | `check` | `talos/cluster.yaml` follows its schema, node names are unique |
+| `versions` | versions Renovate bumps separately stay coherent: `talosctl`, the installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion` |
+| `renovate` | `.github/renovate.json` follows the Renovate schema |
 | `lint` | YAML is well formed (yamllint) |
 | `apps` | every Argo CD `Application` is valid for the cluster's Kubernetes version |
 | `talos` | the Talos configs render and validate (with throwaway secrets) |
@@ -53,12 +55,29 @@ Applications that cannot run in kind are listed in `ci/preview.sh` (`SKIP`).
 | What | Where |
 | --- | --- |
 | Tools (`just`, `kubeconform`, `kind`, `argocd-diff-preview`, ...) | `mise.toml` `[tools]` |
-| Argo CD chart used to render | `mise.toml` `ARGOCD_CHART_VERSION`; its `appVersion` must be the Argo CD of `kubernetes/infrastructure/argocd` |
-| kind node image | `mise.toml` `KIND_NODE_IMAGE` (the Kubernetes of the cluster may be newer: kind publishes images later) |
+| Argo CD chart used to render | not pinned: `just render` picks the chart whose `appVersion` is the Argo CD of `kubernetes/infrastructure/argocd` |
+| kind node image, Renovate image | `mise.toml` `[env]` (`KIND_NODE_IMAGE`, `RENOVATE_IMAGE`) (the Kubernetes of the cluster may be newer: kind publishes images later) |
 | GitHub Actions and mise | `.github/workflows/ci.yaml`, by commit SHA |
 | CRD schemas | `justfile` `crds`, a commit of `datreeio/CRDs-catalog` |
 
-These couplings are manual: when Argo CD is bumped, bump the chart; when `talosVersion` changes, bump `talosctl`.
+The versions that must move together are checked by `just versions`, so an update that breaks the pairing fails the pull request.
+
+## Renovate
+
+`.github/renovate.json` keeps everything above up to date: Actions (pinned by SHA), mise tools, the Argo CD ref, Helm
+charts, workload images, and through regexes `talosVersion`, the installer tag, `kubernetesVersion` and the kind image.
+It runs on Mondays before 06:00, waits 3 days after a release and opens at most 5 pull requests. Groups: `talos`
+(`talosVersion`, installer, `talosctl`), `kubernetes` (`kubernetesVersion`, `kubectl`) and `ci tooling`; every chart and every
+workload image has its own pull request. Nothing is merged automatically: a merge deploys. The runner image is excluded.
+
+Renovate runs as the Mend Renovate GitHub App, installed only on this repository: pull requests opened with the workflow's
+own token would not trigger the required `ci`. To see what it would do before pushing a change to its configuration (the
+files must be tracked by git, `git add` them first):
+
+```sh
+mise exec -- bash -c 'docker run --rm -v "$PWD":/repo -w /repo -e LOG_LEVEL=debug -e RENOVATE_GITHUB_COM_TOKEN="$(gh auth token)" \
+  "$RENOVATE_IMAGE" renovate --platform=local --dry-run=lookup' | grep -A200 "packageFiles with updates"
+```
 
 ## Changing things
 
