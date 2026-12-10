@@ -15,9 +15,7 @@ it fails, which is how upstream drift (a chart or image that disappeared) shows 
 
 | Recipe | Guarantees |
 | --- | --- |
-| `check` | `talos/cluster.yaml` follows its schema, node names are unique |
-| `versions` | versions Renovate bumps separately stay coherent: `talosctl`, the installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion` |
-| `renovate` | `.github/renovate.json` follows the Renovate schema |
+| `check` | `talos/cluster.yaml` follows its schema with unique node names; the versions Renovate bumps separately stay coherent (`talosctl`, installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion`); `.github/renovate.json` follows the Renovate schema |
 | `lint` | YAML is well formed (yamllint) |
 | `apps` | every Argo CD `Application` is valid for the cluster's Kubernetes version |
 | `talos` | the Talos configs render and validate (with throwaway secrets) |
@@ -60,7 +58,7 @@ Applications that cannot run in kind are listed in `ci/preview.sh` (`SKIP`).
 | GitHub Actions and mise | `.github/workflows/ci.yaml`, by commit SHA |
 | CRD schemas | `justfile` `crds`, a commit of `datreeio/CRDs-catalog` |
 
-The versions that must move together are checked by `just versions`, so an update that breaks the pairing fails the pull request.
+The versions that must move together are checked by `just check`, so an update that breaks the pairing fails the pull request.
 
 ## Renovate
 

@@ -59,7 +59,7 @@ checks were not written: the preview covers them. The preview becomes required o
 
 - **Context:** Argo CD, Talos and Kubernetes versions appear in several files that Renovate updates in separate pull
 requests; a half-applied update (a `talosctl` that is not the cluster's Talos) is wrong while looking fine.
-- **Decision:** Renovate as the hosted GitHub App, no automerge, groups for Talos, Kubernetes and CI tooling. `just versions`
+- **Decision:** Renovate as the hosted GitHub App, no automerge, groups for Talos, Kubernetes and CI tooling. `just check`
 fails when a pairing breaks, and the Argo CD chart used by the preview is derived from the installed Argo CD instead of pinned.
 - **Consequences:** an update that needs two files is fixed by hand in the same pull request, with the CI saying what is
 wrong. Renovate itself runs from a pinned container image, not from npm: mise refused the npm install on a supply-chain trust check.

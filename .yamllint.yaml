@@ -1,6 +1,7 @@
 extends: default
 ignore: |
   talos/_out/
+  .render/
 rules:
   line-length: disable
   document-start: disable

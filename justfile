@@ -6,11 +6,12 @@ out := "talos/_out"
 default:
   @just --list
 
-# validate talos/cluster.yaml, checks for duplicates node names
-check:
+# repository configuration: cluster.yaml (schema, duplicate node names), version pairings, Renovate schema
+check: _versions
   check-jsonschema --schemafile talos/cluster.schema.json {{cfg}}
   @test "$(yq '.nodes | length' {{cfg}})" = "$(yq '[.nodes[].name] | unique | length' {{cfg}})" \
     || { echo "duplicate node names"; exit 1;}
+  check-jsonschema --builtin-schema vendor.renovate .github/renovate.json
 
 # generate per node config
 build: check 
@@ -123,7 +124,7 @@ secrets:
   gitleaks git --redact --no-banner
 
 # versions that Renovate bumps separately must stay coherent
-versions:
+_versions:
   #!/usr/bin/env bash
   set -euo pipefail
   talos=$(yq .talosVersion {{cfg}}); k8s=$(yq .kubernetesVersion {{cfg}})
@@ -137,10 +138,6 @@ versions:
   [[ "$(minor "${KIND_NODE_IMAGE#*:}")" == "$(minor "$k8s")" ]] || bad "KIND_NODE_IMAGE is not on the minor of Kubernetes $k8s"
   exit $fail
 
-# structure of the Renovate configuration (what it finds is checked by a dry run, see docs/ci.md)
-renovate:
-  check-jsonschema --builtin-schema vendor.renovate .github/renovate.json
-
 # GitHub workflows
 workflows:
   actionlint
@@ -150,7 +147,7 @@ shell:
   shellcheck ci/*.sh .githooks/pre-commit
 
 # fast checks, no cluster and no Docker
-validate: check versions renovate lint apps talos secrets workflows shell
+validate: check lint apps talos secrets workflows shell
 
 # --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
 
