@@ -46,6 +46,7 @@ jobs:
         run: mise exec -- just validate render "$EMPTY_TREE" installer
       - name: Post the rendered diff
         if: always() && github.event_name == 'pull_request' && hashFiles('.render/output/diff.md') != ''
+        continue-on-error: true # a nicety: a GitHub API hiccup (504) must not fail the required check
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr comment "${{ github.event.pull_request.number }}" --edit-last --create-if-none --body-file .render/output/diff.md
