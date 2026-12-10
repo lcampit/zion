@@ -68,11 +68,6 @@ These couplings are manual: when Argo CD is bumped, bump the chart; when `talosV
 
 ## Branch protection
 
-`docs/ruleset-main.json` is the ruleset of `main`: no deletion, no force push, pull request required, `ci` required (only
-from GitHub Actions), and repository admins can bypass it through a pull request. Apply it with:
-
-```sh
-gh api -X PUT repos/lcampit/zion/rulesets/<id> --input docs/ruleset-main.json   # id: gh api repos/lcampit/zion/rulesets
-```
-
-Only after `ci` has run once on a pull request, or that pull request waits for a check that does not exist yet.
+The ruleset of `main` is configured in the repository settings: no deletion, no force push, pull request required, `ci`
+required (only from GitHub Actions), and repository admins can bypass it through a pull request. If `ci` is renamed, update
+the required check there too, or every merge waits for a check that no longer exists.
