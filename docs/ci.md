@@ -64,7 +64,8 @@ The versions that must move together are checked by `just check`, so an update t
 charts, workload images, and through regexes `talosVersion`, the installer tag, `kubernetesVersion` and the kind image.
 It runs on Mondays before 06:00, waits 3 days after a release and opens at most 5 pull requests. Groups: `talos`
 (`talosVersion`, installer, `talosctl`), `kubernetes` (`kubernetesVersion`, `kubectl`) and `ci tooling`; every chart and every
-workload image has its own pull request. Nothing is merged automatically: a merge deploys. The runner image is excluded.
+workload image has its own pull request. Nothing is merged automatically: a merge deploys. The pull requests that need an action after the merge say so in their description (`prBodyNotes`):
+Talos and Kubernetes ones point to [`upgrades.md`](upgrades.md), Argo CD, chart and image ones remind that merging deploys. The runner image is excluded.
 
 Renovate runs as the Mend Renovate GitHub App, installed only on this repository: pull requests opened with the workflow's
 own token would not trigger the required `ci`. To see what it would do before pushing a change to its configuration (the
