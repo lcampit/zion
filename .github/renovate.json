@@ -107,11 +107,11 @@
         "github-actions",
         "mise"
       ],
-      "excludeDepNames": [
-        "talosctl",
-        "kubectl"
-      ],
-      "groupName": "ci tooling"
+      "groupName": "ci tooling",
+      "matchDepNames": [
+        "!talosctl",
+        "!kubectl"
+      ]
     },
     {
       "description": "the runner image changes only on purpose",

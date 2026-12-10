@@ -68,7 +68,9 @@ workload image has its own pull request. Nothing is merged automatically: a merg
 Talos and Kubernetes ones point to [`upgrades.md`](upgrades.md), Argo CD, chart and image ones remind that merging deploys. The runner image is excluded.
 
 Renovate runs as the Mend Renovate GitHub App, installed only on this repository: pull requests opened with the workflow's
-own token would not trigger the required `ci`. To see what it would do before pushing a change to its configuration (the
+own token would not trigger the required `ci`. Validate a change to its configuration with `renovate-config-validator --strict` from the same image (the schema check of
+`just check` does not catch deprecated options, which the dashboard reports as "Config Migration Needed"). To see what it would do
+before pushing a change to its configuration (the
 files must be tracked by git, `git add` them first):
 
 ```sh
