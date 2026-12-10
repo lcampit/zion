@@ -1,7 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 cfg := "talos/cluster.yaml"
-out := "talos/_out"
+out := env("TALOS_OUT", "talos/_out")
+cp_ip := `yq '[.nodes[] | select(.role == "controlplane")] | .[0].ip' talos/cluster.yaml`
 
 default:
   @just --list
@@ -65,7 +66,7 @@ diff node: build
     talosctl apply-config --dry-run -n "$ip" -e "$ip" -f {{out}}/{{node}}.yaml
 
 # apply to nodes, one node at a time 
-apply node mode="no-reboot": build 
+apply node mode="no-reboot": guard build
   @ip=$(yq '.nodes[] | select(.name == "{{node}}") | .ip ' {{cfg}}); \
     test -n "$ip" -a "$ip" != null || { echo "unknown node encountered: {{node}}"; exit 1; }; \
     talosctl apply-config --mode {{mode}} -n "$ip" -e "$ip" -f {{out}}/{{node}}.yaml
@@ -84,7 +85,7 @@ schematic:
       echo "$image"
 
 # upgrade a single node to the schematicID + talos version image 
-upgrade node: build 
+upgrade node: guard build
   ip=$(yq '.nodes[] | select(.name == "{{node}}") | .ip' {{cfg}}); \
     test -n "$ip" -a "$ip" != null || { echo "unknwon node: {{node}}"; exit 1; }; \
     image=$(yq 'select(.kind == "UnattendedInstallConfig") | .installer.image' {{out}}/{{node}}.yaml); \
@@ -115,9 +116,9 @@ lint:
 apps:
   kubeconform -strict -summary -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" kubernetes/root.yaml kubernetes/applications/
 
-# talos configs must render and validate, with throwaway secrets
+# talos configs must render and validate, with throwaway secrets (written outside talos/_out: your talosconfig stays)
 talos:
-  THROWAWAY_SECRETS=1 just build
+  TALOS_OUT=.render/talos THROWAWAY_SECRETS=1 just build
 
 # no secrets anywhere in the git history
 secrets:
@@ -204,8 +205,42 @@ images:
   exit $bad
 
 # everything the pull request gate runs
-ci: validate render render-schema images
+ci: validate render render-schema images installer
 
 # sync the Applications in a throwaway kind cluster and wait for Healthy (advisory); needs Docker and a pushed commit
 preview:
   ci/preview.sh
+
+# --- upgrades: merging a Talos or Kubernetes bump changes the repository, not the cluster (docs/upgrades.md) ---
+
+# refuse to touch the cluster from anything but a clean, up to date main; FORCE=1 overrides
+guard:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  [[ -z "${FORCE:-}" ]] || { echo "guard skipped (FORCE)"; exit 0; }
+  [[ "$(git branch --show-current)" == main ]] || { echo "not on main (FORCE=1 to override)"; exit 1; }
+  [[ -z "$(git status --porcelain)" ]] || { echo "the working tree is not clean (FORCE=1 to override)"; exit 1; }
+  git fetch -q origin main
+  [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main is behind origin/main: git pull (FORCE=1 to override)"; exit 1; }
+
+# the installer image of talosVersion must exist on the Image Factory, or an upgrade fails halfway
+installer:
+  docker manifest inspect "$(yq .installer.image talos/all/installer.yaml)" > /dev/null
+
+# versions running in the cluster against this repository (first control plane node)
+drift:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  want_talos=$(yq .talosVersion {{cfg}}); want_k8s=$(yq .kubernetesVersion {{cfg}})
+  live_talos=$(talosctl version -n {{cp_ip}} -e {{cp_ip}} | awk '/^Server:/ {s=1} s && /Tag:/ {print $2; exit}')
+  live_k8s=$(kubectl version -o json | yq -p json -oy '.serverVersion.gitVersion' | sed 's/^v//')
+  printf '%-11s repository %-10s cluster %s\n' talos "$want_talos" "$live_talos" kubernetes "$want_k8s" "$live_k8s"
+  [[ "$want_talos" == "$live_talos" && "$want_k8s" == "$live_k8s" ]] || { echo "the cluster is not at the versions of the repository: docs/upgrades.md"; exit 1; }
+
+# show the Kubernetes upgrade plan without applying it
+plan-k8s:
+  talosctl upgrade-k8s --dry-run --to "$(yq .kubernetesVersion {{cfg}})" -n {{cp_ip}} -e {{cp_ip}}
+
+# upgrade the control plane and the kubelet to kubernetesVersion; upgrade Talos first (docs/upgrades.md)
+upgrade-k8s: guard
+  talosctl upgrade-k8s --to "$(yq .kubernetesVersion {{cfg}})" -n {{cp_ip}} -e {{cp_ip}}

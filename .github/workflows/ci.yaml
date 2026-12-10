@@ -43,7 +43,7 @@ jobs:
         run: mise exec -- just ci
       - name: Full render (weekly)
         if: github.event_name != 'pull_request'
-        run: mise exec -- just validate render "$EMPTY_TREE" render-schema images
+        run: mise exec -- just validate render "$EMPTY_TREE" render-schema images installer
       - name: Post the rendered diff
         if: always() && github.event_name == 'pull_request' && hashFiles('.render/output/diff.md') != ''
         env:

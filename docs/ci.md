@@ -24,6 +24,7 @@ it fails, which is how upstream drift (a chart or image that disappeared) shows 
 | `render` | every changed Application renders with Argo CD, the same engine as production; the diff is posted on the pull request |
 | `render-schema` | the rendered manifests are valid for the cluster's Kubernetes version |
 | `images` | every image comes from `ci/allowed-images.txt`, including those passed as arguments |
+| `installer` | the installer image of `talosVersion` exists on the Image Factory (an upgrade would fail halfway) |
 
 `render` only renders what the pull request changes (Argo CD skips Applications identical on both branches).
 
@@ -76,6 +77,10 @@ files must be tracked by git, `git add` them first):
 mise exec -- bash -c 'docker run --rm -v "$PWD":/repo -w /repo -e LOG_LEVEL=debug -e RENOVATE_GITHUB_COM_TOKEN="$(gh auth token)" \
   "$RENOVATE_IMAGE" renovate --platform=local --dry-run=lookup' | grep -A200 "packageFiles with updates"
 ```
+
+## Upgrading the cluster
+
+The CI never touches the cluster. After merging a Talos or Kubernetes bump, follow [`upgrades.md`](upgrades.md).
 
 ## Changing things
 
