@@ -16,14 +16,11 @@ it fails, which is how upstream drift (a chart or image that disappeared) shows 
 | Recipe | Guarantees |
 | --- | --- |
 | `check` | `talos/cluster.yaml` follows its schema with unique node names; the versions Renovate bumps separately stay coherent (`talosctl`, installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion`); `.github/renovate.json` follows the Renovate schema |
-| `lint` | YAML is well formed (yamllint) |
+| `lint` | YAML is well formed (yamllint), GitHub workflows and shell scripts pass actionlint and shellcheck |
 | `apps` | every Argo CD `Application` is valid for the cluster's Kubernetes version |
 | `talos` | the Talos configs render and validate (with throwaway secrets) |
 | `secrets` | no secret in the git history (gitleaks) |
-| `workflows`, `shell` | GitHub workflows and shell scripts pass actionlint and shellcheck |
-| `render` | every changed Application renders with Argo CD, the same engine as production; the diff is posted on the pull request |
-| `render-schema` | the rendered manifests are valid for the cluster's Kubernetes version |
-| `images` | every image comes from `ci/allowed-images.txt`, including those passed as arguments |
+| `render` | every changed Application renders with Argo CD, the same engine as production, and the diff is posted on the pull request; the rendered manifests are valid for the cluster's Kubernetes version and every image comes from `ci/allowed-images.txt`, including those passed as arguments |
 | `installer` | the installer image of `talosVersion` exists on the Image Factory (an upgrade would fail halfway) |
 
 `render` only renders what the pull request changes (Argo CD skips Applications identical on both branches).
@@ -45,7 +42,7 @@ Applications that cannot run in kind are listed in `ci/preview.sh` (`SKIP`).
 
 - It never sees the real cluster: immutable fields, objects created by hand, Longhorn's state.
 - Talos extensions, disks and upgrades are not exercised (see the disaster recovery issue).
-- `render-schema` skips what has no schema (Longhorn's CRDs); `images` reads manifests, not what an operator pulls later.
+- the schema check of `render` skips what has no schema (Longhorn's CRDs); the image check reads manifests, not what an operator pulls later.
 - Static checks on references between objects (ConfigMap, Secret, PVC) do not exist: `preview` covers them.
 - Pull requests from forks do not run the checks (Argo CD can only render branches of this repository).
 

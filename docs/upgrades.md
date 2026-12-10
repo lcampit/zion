@@ -12,7 +12,7 @@ With a single node, every OS upgrade reboots it: all workloads are down for a fe
 
 ## Rules
 
-- Start from a clean, up to date `main`. `apply`, `upgrade` and `upgrade-k8s` refuse to run otherwise (`FORCE=1` overrides).
+- Start from a clean, up to date `main`. `apply`, `upgrade` and `upgrade-k8s apply` refuse to run otherwise (`FORCE=1` overrides).
 - Upgrade Talos first, Kubernetes second. The Kubernetes minor must be supported by the Talos version: check the support
   matrix in the Talos release notes, the CI does not check it.
 - One step at a time, with `just health` and `just drift` in between.
@@ -35,15 +35,15 @@ see the `mode` argument).
 ## Kubernetes
 
 ```sh
-just plan-k8s        # the upgrade plan, nothing is applied
-just upgrade-k8s     # control plane and kubelet to kubernetesVersion
+just upgrade-k8s         # the upgrade plan (mode plan, the default), nothing is applied
+just upgrade-k8s apply   # control plane and kubelet to kubernetesVersion
 just drift
 just diff neo        # then `just apply neo` if the machine config differs
 ```
 
-`just drift` and the two Kubernetes recipes use the first control plane node of `talos/cluster.yaml`.
+`just drift` and `just upgrade-k8s` use the first control plane node of `talos/cluster.yaml`.
 
 ## Before the first real upgrade
 
-`drift`, `plan-k8s` and `upgrade-k8s` were written against the `talosctl` flags (`upgrade-k8s --dry-run --to`,
-`version`), not run against the cluster. Run `just drift` and `just plan-k8s` first and read the output.
+`drift` and `upgrade-k8s` were written against the `talosctl` flags (`upgrade-k8s --dry-run --to`,
+`version`), not run against the cluster. Run `just drift` and `just upgrade-k8s` (plan) first and read the output.
