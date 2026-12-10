@@ -1,0 +1,73 @@
+# CI
+
+Merging to `main` is deploying: Argo CD syncs `main` with `prune` and `selfHeal`. The pull request checks are the only
+gate, so they render the manifests with Argo CD itself instead of re-implementing it. The same commands run locally.
+
+| Job | Command | Blocks the merge | Time |
+| --- | --- | --- | --- |
+| `ci` | `just ci` | yes (required check) | ~3 min |
+| `preview` | `just preview` | no | ~7-10 min |
+
+Both also run every Monday. The weekly `ci` renders every Application (not only the changed ones) and opens an issue if
+it fails, which is how upstream drift (a chart or image that disappeared) shows up without blocking anyone.
+
+## What `just ci` checks
+
+| Recipe | Guarantees |
+| --- | --- |
+| `check` | `talos/cluster.yaml` follows its schema, node names are unique |
+| `lint` | YAML is well formed (yamllint) |
+| `apps` | every Argo CD `Application` is valid for the cluster's Kubernetes version |
+| `talos` | the Talos configs render and validate (with throwaway secrets) |
+| `secrets` | no secret in the git history (gitleaks) |
+| `workflows`, `shell` | GitHub workflows and shell scripts pass actionlint and shellcheck |
+| `render` | every changed Application renders with Argo CD, the same engine as production; the diff is posted on the pull request |
+| `render-schema` | the rendered manifests are valid for the cluster's Kubernetes version |
+| `images` | every image comes from `ci/allowed-images.txt`, including those passed as arguments |
+
+`render` only renders what the pull request changes (Argo CD skips Applications identical on both branches).
+
+## What `just preview` adds
+
+A throwaway kind cluster where Argo CD syncs the Applications of the commit and each must become `Synced` and `Healthy`.
+It is the only check that catches what static analysis cannot: a missing ConfigMap, Secret or PVC, an image that does not
+start, a rejected pod. On failure it prints the Applications, pods, events and `describe` of the pods that are not ready.
+
+Reading a red `preview`: look at the end of the log. A reason such as `configmap "x" not found` is a real problem. A
+timeout while an image is still `Pulling`, or a registry error, is noise: re-run it. It stays advisory until it has been
+stable for a while; then add it to the required checks.
+
+Stand-ins the cluster needs (the `longhorn` StorageClass, the fake `karakeep-secrets`) are in `ci/preview-prep.yaml`.
+Applications that cannot run in kind are listed in `ci/preview.sh` (`SKIP`).
+
+## What the CI does not prove
+
+- It never sees the real cluster: immutable fields, objects created by hand, Longhorn's state.
+- Talos extensions, disks and upgrades are not exercised (see the disaster recovery issue).
+- `render-schema` skips what has no schema (Longhorn's CRDs); `images` reads manifests, not what an operator pulls later.
+- Static checks on references between objects (ConfigMap, Secret, PVC) do not exist: `preview` covers them.
+- Pull requests from forks do not run the checks (Argo CD can only render branches of this repository).
+
+## Everything pinned
+
+| What | Where |
+| --- | --- |
+| Tools (`just`, `kubeconform`, `kind`, `argocd-diff-preview`, ...) | `mise.toml` `[tools]` |
+| Argo CD chart used to render | `mise.toml` `ARGOCD_CHART_VERSION`; its `appVersion` must be the Argo CD of `kubernetes/infrastructure/argocd` |
+| kind node image | `mise.toml` `KIND_NODE_IMAGE` (the Kubernetes of the cluster may be newer: kind publishes images later) |
+| GitHub Actions and mise | `.github/workflows/ci.yaml`, by commit SHA |
+| CRD schemas | `justfile` `crds`, a commit of `datreeio/CRDs-catalog` |
+
+These couplings are manual: when Argo CD is bumped, bump the chart; when `talosVersion` changes, bump `talosctl`.
+
+## Changing things
+
+- A new image source: add its `registry/namespace` to `ci/allowed-images.txt`.
+- An Application that cannot run in kind: add it to `SKIP` in `ci/preview.sh`, with the reason.
+- Break glass: a repository admin can merge a pull request without waiting for the checks (see below). It still deploys.
+
+## Branch protection
+
+The ruleset of `main` is configured in the repository settings: no deletion, no force push, pull request required, `ci`
+required (only from GitHub Actions), and repository admins can bypass it through a pull request. If `ci` is renamed, update
+the required check there too, or every merge waits for a check that no longer exists.

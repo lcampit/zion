@@ -23,7 +23,11 @@ build: check
   k8s_ver=$(yq .kubernetesVersion {{cfg}})
   mkdir -p {{out}} && rm -f {{out}}/*.yaml {{out}}/talosconfig
   secrets=$(mktemp) && trap 'shred -u "$secrets"' EXIT 
-  sops decrypt talos/secrets.sops.yaml > "$secrets"
+  if [ -n "${THROWAWAY_SECRETS:-}" ]; then
+    talosctl gen secrets --force -o "$secrets"
+  else
+    sops decrypt talos/secrets.sops.yaml > "$secrets"
+  fi
   args=()
   for f in talos/all/*.yaml; do args+=(--config-patch "@$f"); done 
   for f in talos/local/*.yaml; do args+=(--config-patch "@$f"); done 
@@ -91,3 +95,96 @@ bootstrap:
   kubectl apply --server-side --force-conflicts -k kubernetes/infrastructure/argocd
   kubectl -n argocd rollout status deploy/argocd-server --timeout=300s 
   kubectl apply -f kubernetes/root.yaml
+
+# enable the repository git hooks; run once per clone
+setup:
+  git config core.hooksPath .githooks
+
+# --- validation: the same checks run locally and in CI ---
+
+k8s_ver := `yq .kubernetesVersion talos/cluster.yaml`
+# datreeio/CRDs-catalog pinned by commit: the catalog has no usable tags
+crds := "https://raw.githubusercontent.com/datreeio/CRDs-catalog/b47880ea17febcd167ee477066b2dee882a5c37a/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+
+# yamllint over the whole repository
+lint:
+  yamllint -c .yamllint.yaml .
+
+# schema of the Argo CD Applications against the cluster's Kubernetes version
+apps:
+  kubeconform -strict -summary -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" kubernetes/root.yaml kubernetes/applications/
+
+# talos configs must render and validate, with throwaway secrets
+talos:
+  THROWAWAY_SECRETS=1 just build
+
+# no secrets anywhere in the git history
+secrets:
+  gitleaks git --redact --no-banner
+
+# GitHub workflows
+workflows:
+  actionlint
+
+# shell scripts and hooks
+shell:
+  shellcheck ci/*.sh .githooks/pre-commit
+
+# fast checks, no cluster and no Docker
+validate: check lint apps talos secrets workflows shell
+
+# --- render: Argo CD renders every changed Application in a throwaway kind cluster ---
+
+# needs Docker; Argo CD clones the branch from GitHub, so push it first. Output in .render/output
+render base="origin/main":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  branch="${TARGET_BRANCH:-$(git branch --show-current)}"
+  test -n "$branch" || { echo "detached HEAD: set TARGET_BRANCH"; exit 1; }
+  test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$(git rev-parse HEAD)" \
+    || { echo "push $branch first: Argo CD renders what is on GitHub"; exit 1; }
+  rm -rf .render && mkdir -p .render/base-branch .render/target-branch
+  git archive {{base}} | tar -x -C .render/base-branch
+  git archive HEAD | tar -x -C .render/target-branch
+  cd .render
+  run() { argocd-diff-preview --repo lcampit/zion --target-branch "$branch" \
+    --kind-options "--image $KIND_NODE_IMAGE" --timeout 120 \
+    --output-app-manifests --include-helm-hooks; }
+  # the cluster can flake (image pull, slow runner): one retry, never more
+  run || { echo "render failed, retrying once"; run; }
+
+# rendered manifests must be valid for the cluster's Kubernetes version (CRDs without a schema are skipped)
+render-schema:
+  kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version {{k8s_ver}} -schema-location default -schema-location "{{crds}}" .render/output/target/
+
+# every image in the rendered manifests must come from ci/allowed-images.txt
+images:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  shopt -s nullglob
+  files=(.render/output/target/*.yaml)
+  # `image:` fields plus any registry/repo:tag string (Longhorn passes its sidecars as arguments)
+  refs=$( { yq eval-all -N '.. | select(tag == "!!map" and has("image") and (.image | tag == "!!str")) | .image' "${files[@]}"
+            grep -hoE '[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?/[a-z0-9._/-]+:[A-Za-z0-9._-]+' "${files[@]}" || true; } | sort -u)
+  test -n "$refs" || { echo "no images found in .render/output/target: did 'just render' run?"; exit 1; }
+  bad=0
+  while read -r ref; do
+    case "$ref" in
+      */*) first=${ref%%/*}; case "$first" in *.*|*:*|localhost) full=$ref;; *) full=docker.io/$ref;; esac;;
+      *) full=docker.io/library/$ref;;
+    esac
+    ok=0
+    while read -r p; do
+      case "$p" in ''|'#'*) continue;; esac
+      [[ "$full" == "$p" || "$full" == "$p"/* ]] && ok=1
+    done < ci/allowed-images.txt
+    (( ok )) || { echo "image not allowed: $ref"; bad=1; }
+  done <<< "$refs"
+  exit $bad
+
+# everything the pull request gate runs
+ci: validate render render-schema images
+
+# sync the Applications in a throwaway kind cluster and wait for Healthy (advisory); needs Docker and a pushed commit
+preview:
+  ci/preview.sh

@@ -1,0 +1,26 @@
+# Stand-ins the throwaway cluster needs so the Applications can start. Not applied anywhere else.
+# Storage: kind ships a local-path provisioner; give it the name the PVCs ask for.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn
+provisioner: rancher.io/local-path
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: karakeep
+---
+# Fake values with the same keys as the real Secret, which is created out of band (decision 4).
+# Goes away once External Secrets takes over (OpenBao issue).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: karakeep-secrets
+  namespace: karakeep
+stringData:
+  MEILI_MASTER_KEY: preview-not-a-secret
+  NEXTAUTH_SECRET: preview-not-a-secret
+  NEXTAUTH_URL: http://localhost:3000
