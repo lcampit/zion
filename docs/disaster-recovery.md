@@ -12,7 +12,8 @@ Rebuild the cluster from this repository on a fresh machine.
 | Talos PKI (encrypted) (`talos/secrets.sops.yaml`) | password manager + offline copy |
 | Kubernetes bootstrap secrets | password manager |
 | Longhorn volume data | not backed up yet |
-| Tailscale Auth key | single use key, need to create a new one |
+| Tailscale Auth key (Talos extension) | single use key, need to create a new one |
+| Tailscale OAuth client of the operator (`client_id`, `client_secret`) | password manager; see [`tailscale.md`](tailscale.md) |
 
 ## Procedure
 
@@ -56,3 +57,7 @@ creates the namespaces; the pods wait until the Secrets exist:
     ```sh
     kubectl -n <namespace> create secret generic <secret-name> --from-literal=<key>=<value> ...
     ```
+
+    This includes `operator-oauth` in the `tailscale` namespace (keys `client_id` and `client_secret`, see
+    [`tailscale.md`](tailscale.md)). Until it exists the Tailscale operator does not start and Argo CD is reachable only with
+    `kubectl port-forward`.

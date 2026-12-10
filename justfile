@@ -141,6 +141,8 @@ _versions:
   kubectl=$(yq -p toml -oy .tools.kubectl mise.toml)
   d=$(( $(minor "$kubectl") - $(minor "$k8s") )); (( d >= -1 && d <= 1 )) || bad "kubectl $kubectl is more than one minor away from Kubernetes $k8s"
   [[ "$(minor "${KIND_NODE_IMAGE#*:}")" == "$(minor "$k8s")" ]] || bad "KIND_NODE_IMAGE is not on the minor of Kubernetes $k8s"
+  argo=$(yq '.resources[] | select(test("argo-cd//")) | sub(".*ref=", "")' kubernetes/infrastructure/argocd/kustomization.yaml)
+  [[ "$(minor "$(yq -p toml -oy .tools.argocd mise.toml)")" == "$(minor "$argo")" ]] || bad "the argocd CLI in mise.toml is not on the minor of Argo CD $argo"
   exit $fail
 
 # fast checks, no cluster and no Docker

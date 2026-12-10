@@ -1,6 +1,7 @@
 [tools]
 actionlint = "1.7.12"
 age = "1.4.0"
+argocd = "3.6.2"
 "github:dag-andersen/argocd-diff-preview" = "0.2.18"
 gitleaks = "8.30.1"
 just = "1.59.0"

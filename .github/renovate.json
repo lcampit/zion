@@ -110,8 +110,17 @@
       "groupName": "ci tooling",
       "matchDepNames": [
         "!talosctl",
-        "!kubectl"
+        "!kubectl",
+        "!argocd"
       ]
+    },
+    {
+      "description": "the Argo CD installed in the cluster and its CLI move together",
+      "matchDepNames": [
+        "argoproj/argo-cd",
+        "argocd"
+      ],
+      "groupName": "argo cd"
     },
     {
       "description": "the runner image changes only on purpose",
