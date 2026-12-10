@@ -15,7 +15,7 @@ it fails, which is how upstream drift (a chart or image that disappeared) shows 
 
 | Recipe | Guarantees |
 | --- | --- |
-| `check` | `talos/cluster.yaml` follows its schema with unique node names; the versions Renovate bumps separately stay coherent (`talosctl`, installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion`); `.github/renovate.json` follows the Renovate schema |
+| `check` | `talos/cluster.yaml` follows its schema with unique node names; the versions Renovate bumps separately stay coherent (`talosctl`, installer image tag and `talosVersion`; `kubectl` and the kind image against `kubernetesVersion`; the `argocd` CLI against the Argo CD of the cluster); `.github/renovate.json` follows the Renovate schema |
 | `lint` | YAML is well formed (yamllint), GitHub workflows and shell scripts pass actionlint and shellcheck |
 | `apps` | every Argo CD `Application` is valid for the cluster's Kubernetes version |
 | `talos` | the Talos configs render and validate (with throwaway secrets) |
@@ -62,7 +62,7 @@ The versions that must move together are checked by `just check`, so an update t
 
 `.github/renovate.json` keeps everything above up to date: Actions (pinned by SHA), mise tools, the Argo CD ref, Helm
 charts, workload images, and through regexes `talosVersion`, the installer tag, `kubernetesVersion` and the kind image.
-It runs on Mondays before 06:00, waits 3 days after a release and opens at most 5 pull requests. Groups: `talos`
+It runs on Mondays before 06:00, waits 3 days after a release and opens at most 5 pull requests. Groups: `argo cd` (the cluster's Argo CD and its CLI), `talos`
 (`talosVersion`, installer, `talosctl`), `kubernetes` (`kubernetesVersion`, `kubectl`) and `ci tooling`; every chart and every
 workload image has its own pull request. Nothing is merged automatically: a merge deploys. The pull requests that need an action after the merge say so in their description (`prBodyNotes`):
 Talos and Kubernetes ones point to [`upgrades.md`](upgrades.md), Argo CD, chart and image ones remind that merging deploys. The runner image is excluded.

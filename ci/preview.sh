@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # Applications that cannot run in kind. Everything else is synced, so new ones are covered by default.
-SKIP="argocd longhorn" # argocd: installed below; longhorn: needs iSCSI and a real disk
+SKIP="argocd longhorn tailscale-operator" # argocd: installed below; longhorn: needs iSCSI and a real disk; tailscale-operator: needs a tailnet
 NAME=zion-preview
 DEADLINE=${PREVIEW_DEADLINE:-600} # seconds for every Application to become Synced and Healthy
 

@@ -6,3 +6,4 @@ ghcr.io/karakeep-app
 public.ecr.aws/docker/library
 docker.io/longhornio
 docker.io/getmeili
+docker.io/tailscale
