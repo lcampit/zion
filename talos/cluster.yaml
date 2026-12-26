@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=./cluster.schema.json
 name: zion
 endpoint: https://192.168.1.200:6443
-talosVersion: v1.14.5
+talosVersion: v1.15.0
 kubernetesVersion: 1.37.1
 nodes:
   - name: neo
